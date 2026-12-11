@@ -16,13 +16,16 @@ if (-not (Test-Path (Join-Path $Public "player.js"))) {
   Write-Error "Missing public/player.js"
 }
 
-$roms = Get-ChildItem -Path $Public -Recurse -File -Include *.sfc,*.smc,*.fig,*.swc,*.gd3,*.gd7,*.bsx,*.swc
+$blocked = @(".sfc", ".smc", ".fig", ".swc", ".gd3", ".gd7", ".dx2", ".bsx", ".zip", ".7z")
+$roms = Get-ChildItem -Path $Public -Recurse -File | Where-Object {
+  $blocked -contains $_.Extension.ToLowerInvariant()
+}
 if ($roms) {
   Write-Error "Refusing to deploy. Cartridge files are in public/."
 }
 
 $js = Get-Content -Raw -Path (Join-Path $Public "player.js")
-if ($js -match "EJS_gameUrl\s*=\s*['\`"][^'`"]+\.(sfc|smc|zip)") {
+if ($js -match "EJS_gameUrl\s*=\s*['\`"][^'`"]+\.(sfc|smc|fig|swc|zip|7z)") {
   Write-Error "Refusing to deploy. player.js points EJS_gameUrl at a cartridge path."
 }
 

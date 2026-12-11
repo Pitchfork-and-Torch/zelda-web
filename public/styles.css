@@ -47,7 +47,11 @@ body.is-playing {
   min-height: 100vh;
   min-height: 100dvh;
   overflow: auto;
-  padding: var(--pad) 20px max(28px, env(safe-area-inset-bottom));
+  padding:
+    var(--pad)
+    max(20px, env(safe-area-inset-right))
+    max(28px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
 }
 
 .wrap {
@@ -82,6 +86,10 @@ h1 {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 22px;
+}
+
+.row:not(:has(button:not([hidden]))) {
+  display: none;
 }
 
 button, .drop {
@@ -131,6 +139,11 @@ button {
 }
 
 .drop.hot { border-style: solid; background: rgba(198, 161, 90, 0.08); }
+
+.drop:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
 
 .file-name {
   margin: 12px 0 0;
@@ -187,6 +200,11 @@ th, td {
 }
 
 th { color: var(--muted); font-weight: 500; }
+
+tbody th {
+  color: var(--ink);
+  font-weight: 400;
+}
 
 kbd {
   font-family: inherit;

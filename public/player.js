@@ -6,6 +6,7 @@ var DB_STORE = "cart";
 var KEY = "current";
 var MAX_BYTES = 12 * 1024 * 1024;
 var started = false;
+var preparing = false;
 
 var gate = document.getElementById("gate");
 var stage = document.getElementById("stage");
@@ -163,11 +164,13 @@ function boot(file) {
 }
 
 function startFromFile(file) {
+  if (started || preparing) return;
   var problem = validate(file);
   if (problem) {
     setStatus(problem);
     return;
   }
+  preparing = true;
   setStatus("Keeping the cartridge in this browser...");
   file.arrayBuffer().then(function (buf) {
     var copy = buf.slice(0);
@@ -184,6 +187,10 @@ function startFromFile(file) {
   }).catch(function () {
     setStatus("Could not store the cartridge. Playing this visit only.");
     boot(file);
+  }).then(function () {
+    preparing = false;
+  }, function () {
+    preparing = false;
   });
 }
 
@@ -202,6 +209,8 @@ function renderPads() {
 }
 
 continueBtn.addEventListener("click", function () {
+  if (started || preparing) return;
+  preparing = true;
   setStatus("Opening the saved cartridge...");
   idbGet().then(function (rec) {
     if (!rec || !rec.buf) {
@@ -212,6 +221,10 @@ continueBtn.addEventListener("click", function () {
     boot(fileFromRecord(rec));
   }).catch(function () {
     setStatus("Could not read the saved cartridge.");
+  }).then(function () {
+    preparing = false;
+  }, function () {
+    preparing = false;
   });
 });
 
@@ -230,11 +243,16 @@ fileInput.addEventListener("change", function () {
   fileInput.value = "";
 });
 
+drop.addEventListener("dragenter", function (event) {
+  event.preventDefault();
+  drop.classList.add("hot");
+});
 drop.addEventListener("dragover", function (event) {
   event.preventDefault();
   drop.classList.add("hot");
 });
-drop.addEventListener("dragleave", function () {
+drop.addEventListener("dragleave", function (event) {
+  if (event.relatedTarget && drop.contains(event.relatedTarget)) return;
   drop.classList.remove("hot");
 });
 drop.addEventListener("drop", function (event) {
