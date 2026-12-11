@@ -20,8 +20,8 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Zelda - A Link to the Past">
   <meta property="og:description" content="SNES in the browser. Keyboard, controller, mouse, or touch. The cartridge stays on your device.">
-  <meta property="og:image" content="https://zelda.jonbailey.xyz/og.jpg?v=1.0.0">
-  <meta property="og:image:secure_url" content="https://zelda.jonbailey.xyz/og.jpg?v=1.0.0">
+  <meta property="og:image" content="https://zelda.jonbailey.xyz/og.jpg?v=1.0.1">
+  <meta property="og:image:secure_url" content="https://zelda.jonbailey.xyz/og.jpg?v=1.0.1">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -32,7 +32,7 @@
   <meta name="twitter:creator" content="@suddenlyjon">
   <meta name="twitter:title" content="Zelda - A Link to the Past">
   <meta name="twitter:description" content="SNES in the browser. Keyboard, controller, mouse, or touch. The cartridge stays on your device.">
-  <meta name="twitter:image" content="https://zelda.jonbailey.xyz/og.jpg?v=1.0.0">
+  <meta name="twitter:image" content="https://zelda.jonbailey.xyz/og.jpg?v=1.0.1">
   <meta name="twitter:image:alt" content="Dark card reading Zelda, A Link to the Past, cartridge stays on your device">
 
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -41,7 +41,7 @@
   <link rel="preload" href="/fonts/ClashDisplay-Semibold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/Satoshi-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/fonts/fonts.css">
-  <link rel="stylesheet" href="/styles.css?v=1.0.0">
+  <link rel="stylesheet" href="/styles.css?v=1.0.1">
 
   <script type="application/ld+json">
   {
@@ -54,9 +54,9 @@
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "browserRequirements": "Requires JavaScript. You supply the SNES cartridge file.",
-        "softwareVersion": "1.0.0",
+        "softwareVersion": "1.0.1",
         "description": "Browser SNES player for a cartridge you already have. Controller, keyboard, mouse, and touch. The file stays in the browser.",
-        "image": "https://zelda.jonbailey.xyz/og.jpg?v=1.0.0",
+        "image": "https://zelda.jonbailey.xyz/og.jpg?v=1.0.1",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "creator": { "@type": "Person", "name": "suddenlyjon", "url": "https://x.com/suddenlyjon" }
       },
@@ -101,7 +101,7 @@
 
       <label class="drop" id="drop">
         <input id="file" type="file" accept=".sfc,.smc,.fig,.swc,.zip,.7z">
-        <span>Drop a .sfc here, or click to choose.<br>On a phone, pick the file from Files or Downloads.</span>
+        <span>Drop a cartridge file here, or click to choose.<br>On a phone, pick the file from Files or Downloads.</span>
       </label>
 
       <label class="check">
@@ -110,24 +110,24 @@
       </label>
 
       <p id="status" role="status"></p>
-      <p class="fine" id="pads"></p>
+      <p class="fine" id="pads" aria-live="polite"></p>
 
       <details>
         <summary>Keyboard and controller</summary>
         <table>
           <thead>
-            <tr><th>Action</th><th>Key</th></tr>
+            <tr><th scope="col">Action</th><th scope="col">Key</th></tr>
           </thead>
           <tbody>
-            <tr><td>Move</td><td><kbd>Arrows</kbd></td></tr>
-            <tr><td>B, sword</td><td><kbd>Z</kbd></td></tr>
-            <tr><td>A, item</td><td><kbd>X</kbd></td></tr>
-            <tr><td>Y</td><td><kbd>A</kbd></td></tr>
-            <tr><td>X</td><td><kbd>S</kbd></td></tr>
-            <tr><td>L</td><td><kbd>Q</kbd></td></tr>
-            <tr><td>R</td><td><kbd>E</kbd></td></tr>
-            <tr><td>Start</td><td><kbd>Enter</kbd></td></tr>
-            <tr><td>Select</td><td><kbd>V</kbd></td></tr>
+            <tr><th scope="row">Move</th><td><kbd>Arrows</kbd></td></tr>
+            <tr><th scope="row">B, sword</th><td><kbd>X</kbd></td></tr>
+            <tr><th scope="row">Y, item</th><td><kbd>S</kbd></td></tr>
+            <tr><th scope="row">A</th><td><kbd>Z</kbd></td></tr>
+            <tr><th scope="row">X</th><td><kbd>A</kbd></td></tr>
+            <tr><th scope="row">L</th><td><kbd>Q</kbd></td></tr>
+            <tr><th scope="row">R</th><td><kbd>E</kbd></td></tr>
+            <tr><th scope="row">Start</th><td><kbd>Enter</kbd></td></tr>
+            <tr><th scope="row">Select</th><td><kbd>V</kbd></td></tr>
           </tbody>
         </table>
         <p class="fine">A standard controller maps on its own. Open the controller icon in the game bar to change a key or a button. On-screen buttons take mouse clicks and touch. In-game saves stay in this browser. Wait a few seconds after you save before closing the tab.</p>
@@ -139,7 +139,7 @@
   <div id="stage" hidden>
     <div id="game"></div>
   </div>
-  <script src="/player.js?v=1.0.0"></script>
+  <script src="/player.js?v=1.0.1"></script>
   <script defer src="https://hits.jonbailey.xyz/c.js" data-site="zelda"></script>
 </body>
 </html>

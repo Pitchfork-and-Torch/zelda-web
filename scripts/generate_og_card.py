@@ -19,7 +19,15 @@ MUTED = (163, 156, 142, 255)
 def font(path: Path, size: int) -> ImageFont.ImageFont:
     if path.exists():
         return ImageFont.truetype(str(path), size)
-    return ImageFont.truetype("arial.ttf", size)
+    for name in ("arial.ttf", "Arial.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def card() -> Image.Image:
