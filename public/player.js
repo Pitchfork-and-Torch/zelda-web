@@ -5,12 +5,20 @@ var DB_NAME = "zelda-player";
 var DB_STORE = "cart";
 var KEY = "current";
 var MAX_BYTES = 12 * 1024 * 1024;
+var SLOW_LOAD_MS = 15000;
+var OFFLINE_TEXT = "You are offline. The emulator loads from the network, so connect before you play.";
+var UNSUPPORTED_TEXT = "This browser cannot run the emulator. Update it, or try a current version of Chrome, Edge, Firefox, or Safari.";
 var started = false;
 var preparing = false;
+var slowTimer = 0;
+var gameWatcher = null;
 
 var gate = document.getElementById("gate");
 var stage = document.getElementById("stage");
+var game = document.getElementById("game");
+var panel = document.getElementById("cartridge");
 var statusEl = document.getElementById("status");
+var savedEl = document.getElementById("saved");
 var nameEl = document.getElementById("file-name");
 var continueBtn = document.getElementById("continue");
 var forgetBtn = document.getElementById("forget");
@@ -18,9 +26,34 @@ var fileInput = document.getElementById("file");
 var drop = document.getElementById("drop");
 var onscreen = document.getElementById("onscreen");
 var padsEl = document.getElementById("pads");
+var controls = document.getElementById("controls");
+var loadingEl = document.getElementById("loading");
+var loadingText = document.getElementById("loading-text");
+var loadingBack = document.getElementById("loading-back");
 
-function setStatus(text) {
+function setStatus(text, tone) {
   statusEl.textContent = text || "";
+  if (text && tone) {
+    statusEl.setAttribute("data-tone", tone);
+  } else {
+    statusEl.removeAttribute("data-tone");
+  }
+}
+
+function setPreparing(value) {
+  preparing = value;
+  panel.classList.toggle("is-busy", value);
+}
+
+// The emulator core is WebAssembly. Old browsers, and browsers that turn
+// WebAssembly off, cannot start it, so say so instead of showing a blank screen.
+function canRunEmulator() {
+  try {
+    if (typeof WebAssembly !== "object") return false;
+    return new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) instanceof WebAssembly.Module;
+  } catch (e) {
+    return false;
+  }
 }
 
 function openDb() {
@@ -35,36 +68,35 @@ function openDb() {
   });
 }
 
-function idbGet() {
+function withStore(mode, work) {
   return openDb().then(function (db) {
     return new Promise(function (resolve, reject) {
-      var tx = db.transaction(DB_STORE, "readonly");
-      var rq = tx.objectStore(DB_STORE).get(KEY);
-      rq.onsuccess = function () { resolve(rq.result || null); };
-      rq.onerror = function () { reject(rq.error); };
+      var result;
+      var tx = db.transaction(DB_STORE, mode);
+      var rq = work(tx.objectStore(DB_STORE));
+      rq.onsuccess = function () { result = rq.result; };
+      tx.oncomplete = function () { db.close(); resolve(result); };
+      tx.onerror = function () { db.close(); reject(tx.error); };
+      tx.onabort = function () { db.close(); reject(tx.error); };
     });
   });
 }
 
+function idbGet() {
+  return withStore("readonly", function (store) {
+    return store.get(KEY);
+  }).then(function (rec) { return rec || null; });
+}
+
 function idbSet(value) {
-  return openDb().then(function (db) {
-    return new Promise(function (resolve, reject) {
-      var tx = db.transaction(DB_STORE, "readwrite");
-      tx.objectStore(DB_STORE).put(value, KEY);
-      tx.oncomplete = function () { resolve(); };
-      tx.onerror = function () { reject(tx.error); };
-    });
+  return withStore("readwrite", function (store) {
+    return store.put(value, KEY);
   });
 }
 
 function idbDel() {
-  return openDb().then(function (db) {
-    return new Promise(function (resolve, reject) {
-      var tx = db.transaction(DB_STORE, "readwrite");
-      tx.objectStore(DB_STORE).delete(KEY);
-      tx.oncomplete = function () { resolve(); };
-      tx.onerror = function () { reject(tx.error); };
-    });
+  return withStore("readwrite", function (store) {
+    return store.delete(KEY);
   });
 }
 
@@ -99,13 +131,61 @@ function fileFromRecord(rec) {
 function showRecord(rec) {
   if (!rec || !rec.name) {
     nameEl.textContent = "";
-    continueBtn.hidden = true;
-    forgetBtn.hidden = true;
+    savedEl.hidden = true;
     return;
   }
   nameEl.textContent = rec.name;
-  continueBtn.hidden = false;
-  forgetBtn.hidden = false;
+  savedEl.hidden = false;
+}
+
+function stopWatching() {
+  if (slowTimer) {
+    clearTimeout(slowTimer);
+    slowTimer = 0;
+  }
+  if (gameWatcher) {
+    gameWatcher.disconnect();
+    gameWatcher = null;
+  }
+}
+
+// Covers the stage until the emulator draws its own screen.
+function showLoading() {
+  stopWatching();
+  if (typeof MutationObserver !== "function") return;
+  loadingBack.hidden = true;
+  loadingEl.hidden = false;
+  loadingText.textContent = "Loading the emulator...";
+  gameWatcher = new MutationObserver(function () {
+    if (game.firstChild) {
+      stopWatching();
+      loadingEl.hidden = true;
+    }
+  });
+  gameWatcher.observe(game, { childList: true });
+  slowTimer = setTimeout(function () {
+    slowTimer = 0;
+    if (game.firstChild) return;
+    loadingText.textContent = "Still loading. A slow connection can take a while.";
+    loadingBack.hidden = false;
+  }, SLOW_LOAD_MS);
+}
+
+function setPlaying(value) {
+  document.documentElement.classList.toggle("is-playing", value);
+  document.body.classList.toggle("is-playing", value);
+}
+
+function backToGate(message) {
+  stopWatching();
+  started = false;
+  loadingEl.hidden = true;
+  setPlaying(false);
+  gate.hidden = false;
+  stage.hidden = true;
+  setStatus(message, "error");
+  fileInput.focus();
+  if (statusEl.scrollIntoView) statusEl.scrollIntoView({ block: "nearest" });
 }
 
 function boot(file) {
@@ -142,19 +222,17 @@ function boot(file) {
   };
   window.EJS_onExit = function () { location.reload(); };
 
-  document.body.classList.add("is-playing");
+  setPlaying(true);
   gate.hidden = true;
   stage.hidden = false;
+  showLoading();
 
   var script = document.createElement("script");
   script.src = DATA + "loader.js";
   script.async = false;
   script.onerror = function () {
-    started = false;
-    document.body.classList.remove("is-playing");
-    gate.hidden = false;
-    stage.hidden = true;
-    setStatus("The emulator did not load. Check the network and try again.");
+    if (script.parentNode) script.parentNode.removeChild(script);
+    backToGate("The emulator did not load. Check the network and try again.");
   };
   requestAnimationFrame(function () {
     requestAnimationFrame(function () {
@@ -166,11 +244,12 @@ function boot(file) {
 function startFromFile(file) {
   if (started || preparing) return;
   var problem = validate(file);
+  if (!problem && !canRunEmulator()) problem = UNSUPPORTED_TEXT;
   if (problem) {
-    setStatus(problem);
+    setStatus(problem, "error");
     return;
   }
-  preparing = true;
+  setPreparing(true);
   setStatus("Keeping the cartridge in this browser...");
   file.arrayBuffer().then(function (buf) {
     var copy = buf.slice(0);
@@ -188,43 +267,63 @@ function startFromFile(file) {
     setStatus("Could not store the cartridge. Playing this visit only.");
     boot(file);
   }).then(function () {
-    preparing = false;
+    setPreparing(false);
   }, function () {
-    preparing = false;
+    setPreparing(false);
   });
 }
 
 function renderPads() {
-  var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  var pads = [];
   var names = [];
   var i;
+  try {
+    pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  } catch (e) { /* controller access is turned off */ }
   for (i = 0; i < pads.length; i++) {
     if (pads[i]) names.push(pads[i].id);
   }
   if (names.length) {
     padsEl.textContent = "Controller connected: " + names.join(", ");
+    padsEl.setAttribute("data-connected", "true");
   } else {
     padsEl.textContent = "No controller yet. Press a button on it, or use the keyboard.";
+    padsEl.setAttribute("data-connected", "false");
   }
+}
+
+function draggingFiles(event) {
+  var types = event.dataTransfer && event.dataTransfer.types;
+  var i;
+  if (!types) return false;
+  for (i = 0; i < types.length; i++) {
+    if (types[i] === "Files") return true;
+  }
+  return false;
 }
 
 continueBtn.addEventListener("click", function () {
   if (started || preparing) return;
-  preparing = true;
+  if (!canRunEmulator()) {
+    setStatus(UNSUPPORTED_TEXT, "error");
+    return;
+  }
+  setPreparing(true);
   setStatus("Opening the saved cartridge...");
   idbGet().then(function (rec) {
     if (!rec || !rec.buf) {
-      setStatus("No cartridge is saved in this browser.");
+      setStatus("No cartridge is saved in this browser.", "error");
       showRecord(null);
+      fileInput.focus();
       return;
     }
     boot(fileFromRecord(rec));
   }).catch(function () {
-    setStatus("Could not read the saved cartridge.");
+    setStatus("Could not read the saved cartridge.", "error");
   }).then(function () {
-    preparing = false;
+    setPreparing(false);
   }, function () {
-    preparing = false;
+    setPreparing(false);
   });
 });
 
@@ -232,8 +331,9 @@ forgetBtn.addEventListener("click", function () {
   idbDel().then(function () {
     showRecord(null);
     setStatus("Removed from this browser. The file on your device is unchanged.");
+    fileInput.focus();
   }).catch(function () {
-    setStatus("Could not remove the saved cartridge.");
+    setStatus("Could not remove the saved cartridge.", "error");
   });
 });
 
@@ -243,21 +343,29 @@ fileInput.addEventListener("change", function () {
   fileInput.value = "";
 });
 
-drop.addEventListener("dragenter", function (event) {
-  event.preventDefault();
-  drop.classList.add("hot");
+loadingBack.addEventListener("click", function () {
+  location.reload();
 });
-drop.addEventListener("dragover", function (event) {
+
+// A file dropped anywhere on the page counts. Without this, a near miss makes
+// the browser leave the page and open the file instead.
+window.addEventListener("dragover", function (event) {
+  if (!draggingFiles(event)) return;
   event.preventDefault();
-  drop.classList.add("hot");
+  event.dataTransfer.dropEffect = started ? "none" : "copy";
+  if (!started) drop.classList.add("hot");
 });
-drop.addEventListener("dragleave", function (event) {
-  if (event.relatedTarget && drop.contains(event.relatedTarget)) return;
+window.addEventListener("dragleave", function (event) {
+  var inside = event.clientX > 0 && event.clientY > 0 &&
+    event.clientX < window.innerWidth && event.clientY < window.innerHeight;
+  if (event.relatedTarget || inside) return;
   drop.classList.remove("hot");
 });
-drop.addEventListener("drop", function (event) {
+window.addEventListener("drop", function (event) {
+  if (!draggingFiles(event)) return;
   event.preventDefault();
   drop.classList.remove("hot");
+  if (started) return;
   var file = event.dataTransfer.files && event.dataTransfer.files[0];
   if (file) startFromFile(file);
 });
@@ -265,9 +373,21 @@ drop.addEventListener("drop", function (event) {
 window.addEventListener("gamepadconnected", renderPads);
 window.addEventListener("gamepaddisconnected", renderPads);
 
+window.addEventListener("offline", function () {
+  if (!started && !statusEl.textContent) setStatus(OFFLINE_TEXT, "error");
+});
+window.addEventListener("online", function () {
+  if (statusEl.textContent === OFFLINE_TEXT) setStatus("");
+});
+
 try {
   if (localStorage.getItem("zelda-onscreen") === "0") onscreen.checked = false;
 } catch (e) { /* private mode */ }
+
+// There is room for the key chart beside the chooser on a wide screen.
+if (window.matchMedia && window.matchMedia("(min-width: 64rem)").matches) {
+  controls.open = true;
+}
 
 idbGet().then(function (rec) {
   showRecord(rec);
@@ -276,6 +396,8 @@ idbGet().then(function (rec) {
   }
 }).catch(function () {
   setStatus("This browser will not remember the cartridge. You can still play after you choose a file.");
+}).then(function () {
+  if (navigator.onLine === false && !statusEl.textContent) setStatus(OFFLINE_TEXT, "error");
 });
 
 renderPads();
